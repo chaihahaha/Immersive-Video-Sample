@@ -44,6 +44,7 @@
 #include "OmafExtractor.h"
 #include "OmafReader.h"
 #include "OmafTilesStitch.h"
+#include <atomic>
 #include <mutex>
 #include <condition_variable>
 
@@ -273,6 +274,11 @@ class OmafMediaStream {
 
   OmafDashMode GetDashMode() { return mode_; };
 
+  //! Timeline (1-based segment index) the tile stitching thread is currently
+  //! consuming, or 0 before it starts. Used by the download loop to keep
+  //! viewport selection in step with playback instead of wall-clock time.
+  int64_t GetStitchingTimeLine() const { return m_stitchingTimeLine.load(std::memory_order_relaxed); };
+
   void SetDashMode(OmafDashMode mode) { mode_ = mode; };
 
   void SetSources(std::map<uint32_t, SourceInfo> sources) { m_sources = sources; };
@@ -398,6 +404,7 @@ private:
   //<! map of selected tile tracks based on viewport when disabling extractor track
   //std::list<std::map<int, OmafAdaptationSet*>> m_selectedTileTracks;
   uint64_t m_tileSelTimeLine;
+  std::atomic<int64_t> m_stitchingTimeLine;
   std::map<uint64_t, std::map<int, OmafAdaptationSet*>> m_selectedTileTracks;
 
   bool m_hasTileTracksSelected;

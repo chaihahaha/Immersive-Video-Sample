@@ -70,6 +70,7 @@ OmafMediaStream::OmafMediaStream() {
   m_catchup_status = STATUS_UNKNOWN;
   m_activeSegmentNum = 0;
   m_tileSelTimeLine  = 0;
+  m_stitchingTimeLine = 0;
   m_threadInput = nullptr;
   m_catchupMergedPackets.clear();
   m_enableCatchup = false;
@@ -1180,6 +1181,7 @@ int32_t OmafMediaStream::TilesStitching() {
             beginNewSeg = true;
         }
         currSegTimeLine = currFramePTS / aveSamplesNumPerSeg + 1;
+        m_stitchingTimeLine.store(currSegTimeLine, std::memory_order_relaxed);
     }
     // begin to generate tiles merged media packets for each frame
     OMAF_LOG(LOG_INFO, "Begin stitch frame %ld from segment %ld\n", currFramePTS, currSegTimeLine);
@@ -1221,6 +1223,7 @@ int32_t OmafMediaStream::TilesStitching() {
             updatedSelectedAS = m_selectedTileTracks[1]; //At the beginning, there are two same tiles selection in m_selectedTileTracks due to previous process in StartReadThread, so remove repeated one
           }
           currSegTimeLine = 1;
+          m_stitchingTimeLine.store(currSegTimeLine, std::memory_order_relaxed);
         }
         else
         {

@@ -967,6 +967,42 @@ void OmafDashSource::thread_static() {
       break;
     }
 
+    // Keep viewport selection/download in step with what is actually being
+    // played. The tile stitching thread consumes the selection recorded under
+    // the timeline (1-based segment index) of the segment it is about to
+    // render, while this loop used to advance purely on wall-clock time (one
+    // segment per segment-duration). Whenever decoding/rendering ran slower
+    // than real time the download side raced ahead, storing viewport
+    // selections for dozens of future segments; a viewport change therefore
+    // only took effect after playback caught up with the key recorded at the
+    // time of the turn, which looked like the high-quality tiles staying at
+    // the old viewport for a very long time. Allow at most one prefetched
+    // segment: segment k is selected and downloaded while the stitcher is
+    // consuming segment k - 1.
+    if (GetStatus() == STATUS_RUNNING) {
+      bool hasStitchingStream = false;
+      int64_t playbackTimeLine = 0;
+      auto readPlaybackTimeLine = [&]() {
+        playbackTimeLine = 0;
+        for (auto it = this->mMapStream.begin(); it != this->mMapStream.end(); it++) {
+          OmafMediaStream* pStream = it->second;
+          if (pStream->GetDashMode() != OmafDashMode::LATER_BINDING) continue;
+          hasStitchingStream = true;
+          int64_t tl = pStream->GetStitchingTimeLine();
+          if (tl > playbackTimeLine) playbackTimeLine = tl;
+        }
+      };
+      readPlaybackTimeLine();
+      while (GetStatus() == STATUS_RUNNING && hasStitchingStream &&
+             playbackTimeLine + 1 < static_cast<int64_t>(dcount)) {
+        ::usleep(2000);
+        readPlaybackTimeLine();
+      }
+      if (GetStatus() != STATUS_RUNNING) {
+        break;
+      }
+    }
+
     // Update viewport and select Adaption Set according to pose change
     ret = SelectSegements(true);
 
